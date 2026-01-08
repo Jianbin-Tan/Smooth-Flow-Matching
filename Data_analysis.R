@@ -1,5 +1,5 @@
 ###############################################################################
-# 0) Setup
+# 0) Setup: working directory
 ###############################################################################
 
 # Set address
@@ -8,7 +8,7 @@ mydir <- dirname(rstudioapi::getSourceEditorContext()$path)
 setwd(mydir)
 
 ###############################################################################
-# 1) Dependencies
+# 1) Load functions + libraries
 ###############################################################################
 
 # Packages and functions
@@ -22,7 +22,7 @@ library(rhdf5)
 library(snowfall)
 
 ###############################################################################
-# 2) Data Illustration (Observed Curves)  -> Figure: curve_dat.pdf (panel A)
+# 2) Data Illustration: observed trajectories (Figure: p_1)
 ###############################################################################
 
 # Data Illustration
@@ -84,6 +84,10 @@ p_1 <- ggplot(dat_plot) +
     plot.margin = margin(10, 10, 10, 10)
   )
 p_1
+
+###############################################################################
+# 3) Data Generation: Smooth Flow Matching (SFM) + curve plots (p_2, p_3)
+###############################################################################
 
 # Data Generation
 ## Smooth Flow Matching
@@ -195,6 +199,10 @@ p_3 <- ggplot(dat_plot_T) +
   )
 p_3
 
+###############################################################################
+# 4) External baselines from ipynb (FM, DSM) + combine curves into curve_dat.pdf
+###############################################################################
+
 # Implement FM&DSM_real_data.ipynb to obtain the results for score-based diffusion models and flow matching.
 
 ## Flow Matching
@@ -297,6 +305,10 @@ p_5 <- ggplot(dat_plot_DSM) +
 p_curve <- gridExtra::grid.arrange(p_1, p_2, p_3, p_5, p_4, nrow = 3, layout_matrix = matrix(c(1, 1, 1, 2, 2,  4, 4, 1, 1, 1, 3, 3, 5, 5), 7, 2))
 ggsave(paste0("Figure/", "curve_dat", ".pdf"), p_curve, width = 15, height = 8, dpi = 300)
 
+###############################################################################
+# 5) Pattern Illustration: FPCA mean/eigenfunctions (Observed + Generated)
+###############################################################################
+
 # Pattern Illustration
 ## Observed pattern
 dat_plot_null <- NULL
@@ -315,7 +327,6 @@ for(Feature_name in feature_id){
   )
   
   mu <- fit$mu
-  # mu <- mu / sqrt(mean(mu ^ 2))
   mu <- mu * dat_col$sd
   
   phi <- fit$phi[,1:2]
@@ -330,8 +341,6 @@ for(Feature_name in feature_id){
                                     feature = rep(Feature_name, length(time_grid) * 3),
                                     case = rep("Observed Data", length(time_grid) * 3)))
 }
-
-# dat_plot_null$feature <- factor(dat_plot_null$feature, levels = feature_id, labels = feature_id_label)
 
 p_4 <- ggplot(dat_plot_null) + 
   geom_line(aes(x = Time, y = Value, group = label, color = label), size = 0.7) +
@@ -488,6 +497,10 @@ p_1 <- ggplot(dat_plot_all) +
 p_1
 ggsave(paste0("Figure/", "pattern_dataanalysis", ".pdf"), width = 10, height = 6, dpi = 300)
 
+###############################################################################
+# 6) Projection of Scores + Wasserstein distances (Figure: curve_dat_dr.pdf)
+###############################################################################
+
 ## Projection of Scores
 ### Computation of Nearest Neighbor Adversarial Accuracy
 dat_plot_score <- NULL
@@ -602,6 +615,10 @@ p_2 <- ggplot(dat_plot_score) +
 p_2
 
 ggsave(paste0("Figure/", "curve_dat_dr", ".pdf"), width = 11.5, height = 6, dpi = 300)
+
+###############################################################################
+# 7) Privacy: NNAA + snowfall parallel (Figure panel: p_pri)
+###############################################################################
 
 ## Privacy
 NNAA <- function(T, S) {
@@ -724,8 +741,6 @@ p_pri <- ggplot(dat_plot_privacy, aes(x = factor(feature), y = val, fill = facto
     fill = ""
   ) +
   theme_minimal() +
-  # scale_y_log10() +
-  # ylim(c(0.5, 1.5)) +
   theme(
     # panel.grid.major = element_blank(),   # Remove major grid lines
     panel.grid.minor = element_blank(),   # Remove minor grid lines
@@ -739,6 +754,10 @@ p_pri <- ggplot(dat_plot_privacy, aes(x = factor(feature), y = val, fill = facto
 p_pri
 
 # ggsave(paste0("Figure/", "Privacy", ".pdf"), width = 9, height = 4, dpi = 300)
+
+###############################################################################
+# 8) Prediction task: GAM forecasting evaluation (panel p_pred) + final combine
+###############################################################################
 
 ## Prediction task
 train_timeseries <- function(Y, time_grid, lag) {
@@ -1015,4 +1034,3 @@ p_pred
 p <- gridExtra::grid.arrange(p_pri, p_pred, ncol = 1, layout_matrix = matrix(c(1, 1, 1, 2, 2, 2), 6, 1))
 
 ggsave(paste0("Figure/", "pred_dataanalysis", ".pdf"), p, width = 10, height = 7.5, dpi = 300)
-
