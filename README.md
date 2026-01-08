@@ -1,48 +1,39 @@
 # Smooth Flow Matching (SFM)
 
-This repository provides all data sets and analysis code supporting the paper **“Smooth Flow Matching”** by Jianbin Tan and Anru R. Zhang (arXiv:2410.03619).
+This repository contains fully reproducible code used in **“Smooth Flow Matching”** by *Jianbin Tan* and *Anru Zhang*. The preprint is available on arXiv: https://arxiv.org/abs/2508.13831.
 
 ---
 
 ## 1. Data
 
-All simulated and real-world data required to reproduce the results presented in the paper are included herein.
+Our real-data analysis uses longitudinal electronic health record (EHR) data from the **MIMIC-IV database** hosted on PhysioNet. Access requires completion of the relevant training and credentialing procedures.
 
-- **Longitudinal Electronic Health Records**  
-  Sourced from the MIMIC-IV Database (version 3.0). See the [MIMIC-IV project](https://physionet.org/content/mimiciv/3.0/) for full details and access.
-
-### 1.1 Data Directory
-
-```text
-Dataset/
-└── lab_drg_870_872_Nov_iv.csv   Longitudinal EHR time series
-
-
-### 2. Code
-
-#### 2.1 Overview
-
-The provided scripts implement our proposed Smooth Flow Matching (SFM) methodology for generating synthetic functional samples from **irregularly and sparsely observed functional data**. We benchmark SFM against several state-of-the-art approaches:
-
-- [Flow Matching](https://arxiv.org/abs/2412.06264)  
-- [Functional Flow Matching](https://arxiv.org/abs/2305.17209)  
-- [Denoising score matching for random functions](https://arxiv.org/abs/2302.07400)  
-- [Gaussian Processes with covariance function estimation](https://cran.r-project.org/web/packages/refund/refund.pdf)  
-- [Functional principal component analysis (FPCA)-based Generative Method](https://cran.r-project.org/web/packages/fdapace/)
-
-#### 2.2 Reproducibility
-
-- **Simulation Experiments**  
-  Execute `Simulation.R` to reproduce all simulation-study figures and tables.
-
-- **EHR Analysis**  
-  Run `Data_analysis.R` to regenerate the results derived from the MIMIC-IV data.
+- Data source: MIMIC-IV on PhysioNet  
+  https://physionet.org/content/mimiciv/3.0/
+- Raw files used in this repository:
+  - `lab_drg_870_872_Nov_iv.csv`
+  - `death_drg_870_872_Nov_iv.csv`
+- After downloading, place the files in `Dataset/` and run the preprocessing script:
+  - `Dataset/Processing.R`
 
 ---
 
-/
-├── Dataset/
-│   └── lab_drg_870_872_Nov_iv.csv
-├── Simulation.R
-├── Data_analysis.R
-└── README.md
+## 2. Code
+
+### 2.1 Overview
+
+The scripts in this repository implement **Smooth Flow Matching (SFM)** for generating synthetic functional samples from **irregularly and sparsely observed functional data**. We compare SFM with a set of representative baseline methods, including:
+
+- Flow Matching: https://arxiv.org/abs/2412.06264  
+- Functional Flow Matching: https://arxiv.org/abs/2305.17209  
+- Denoising score matching for random functions: https://arxiv.org/abs/2302.07400  
+- Gaussian Processes with covariance estimation (R package *refund*): https://cran.r-project.org/web/packages/refund/refund.pdf  
+- FPCA-based generative methods (R package *fdapace*): https://cran.r-project.org/web/packages/fdapace/
+
+### 2.2 Reproducibility
+
+- **Simulation studies**  
+  Run `Simulation.R` to reproduce the simulation figures and tables.
+
+- **MIMIC-IV EHR analysis**  
+  Run `Data_analysis.R` to reproduce the empirical results based on the MIMIC-IV data.

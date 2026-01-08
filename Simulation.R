@@ -1,7 +1,15 @@
+###############################################################################
+# 0) Setup: working directory
+###############################################################################
+
 # Set address
 rm(list=ls())
 mydir <- dirname(rstudioapi::getSourceEditorContext()$path)
 setwd(mydir)
+
+###############################################################################
+# 1) Load functions + libraries
+###############################################################################
 
 # Load functions and packages
 source("Function.R")
@@ -11,12 +19,23 @@ library(rhdf5)
 library(scales)
 library(transport)
 
+###############################################################################
+# 2) Global simulation settings
+###############################################################################
+
 # Implementation
-basis_num <- 4
+basis_num <- 20
 n <- 100
 obs_num <- 5
 H <- 1000
 H_g <- 100
+
+###############################################################################
+# 3) Run simulations: Gaussian case
+#    - SFM (SimFun.R)
+#    - GP baseline (SimFun_Gau.R)
+#    - KL baseline (SimFun_KL.R)
+###############################################################################
 
 ################################################################################
 # Gaussian Case
@@ -33,6 +52,13 @@ for(n in c(100, 200, 300)){
   }
 }
 
+###############################################################################
+# 4) Run simulations: non-Gaussian case
+#    - SFM (SimFun.R)
+#    - GP baseline (SimFun_Gau.R)
+#    - KL baseline (SimFun_KL.R)
+###############################################################################
+
 ################################################################################
 # Non-Gaussian Case
 method <- "non-Gaussian"
@@ -48,10 +74,18 @@ for(n in c(100, 200, 300)){
   }
 }
 
+###############################################################################
+# 5) Data transformation for external baselines (FM / DSM)
+###############################################################################
+
 # Implement Data_transform.R to transform simulated data for use in score-based diffusion models and flow matching.
 source("Data_transform.R")
 
 # Implement Function_DSM.ipynb and Function_FM.ipynb to obtain the results for score-based diffusion models and flow matching.
+
+###############################################################################
+# 6) Evaluation (Gaussian): Distributional distance (Wasserstein) using snowfall
+###############################################################################
 
 ################################################################################
 # Distributional distance
@@ -105,7 +139,6 @@ for(n in c(100, 200, 300)){
       dists <- replicate(100, {
         samp <- mvtnorm::rmvnorm(H_g, mean = ture_para[[h]]$mu, sigma = ture_para[[h]]$cov)
         wasserstein(pp(gdat), pp(samp), p = 2)
-        # edist(rbind(gdat, samp), sizes = c(H_g, H_g))
       })
       mean(dists)
     })
@@ -143,6 +176,10 @@ for(n in c(100, 200, 300)){
 }
 sfStop()
 
+###############################################################################
+# 7) Plot (Gaussian): distributional distance boxplots
+###############################################################################
+
 Dis_error$Method <- factor(Dis_error$Method, levels = c("DSM", "FM", "GP", "KL", "SFM"))
 Dis_error$p <- factor(Dis_error$p,
                       level = c(
@@ -159,24 +196,26 @@ p_1 <- ggplot(Dis_error) +
        title = "",
        colour = "", fill = "", linetype = "") +
   theme_bw() +
+  scale_y_log10() +
   theme(text=element_text(size=12),
         panel.grid.minor = element_blank(),
         legend.position = "none",
-        # axis.text.x=element_blank(),
         panel.border = element_blank(),
         plot.title = element_text(size = 15, hjust = 0.5)) +
-  # scale_fill_manual(values = c("blue", "orange")) 
-  # scale_fill_manual(values = c("#2c7fb8", "#fdae61", "red", "#b30000")) +
   scale_fill_manual(values = c("#2c7fb8", "#fdae61", "#31a354", "#756bb1", "#e34a33")) +
   geom_blank(aes(y = x.value), data = data.frame(
     p = factor(t(matrix(rep(unique(Dis_error$p), 2), ncol = 2)), levels = c(
       paste0("{", 5 - 3, ",...,", 5 + 1, "}"),
       paste0("{", 9 - 3, ",...,", 9 + 1, "}"))),
-    x.value = c(rep(c(0, 20), 1),
+    x.value = c(rep(c(0, 90), 1),
                 rep(c(0, 12), 1)
     )
   ))
 p_1
+
+###############################################################################
+# 8) Evaluation (Gaussian): computation time summaries + custom axis transform
+###############################################################################
 
 # Time
 time_error <- NULL
@@ -257,205 +296,91 @@ p_2 <- ggplot(time_error) +
         # axis.text.x=element_blank(),
         panel.border = element_blank(),
         plot.title = element_text(size = 15, hjust = 0.5)) +
-  # scale_fill_manual(values = c("blue", "orange")) 
-  # scale_fill_manual(values = c("#2c7fb8", "#fdae61", "red", "#b30000")) +
   scale_fill_manual(values = c("#2c7fb8", "#fdae61", "#31a354", "#756bb1", "#e34a33")) 
 p_2
+
+###############################################################################
+# 9) Combine Gaussian distance + time panels
+###############################################################################
 
 gridExtra::grid.arrange(p_1, p_2, ncol = 2, top = "(A) Gaussian processes")
 p_3 <- gridExtra::grid.arrange(p_1, p_2, ncol = 2, top = "(A) Gaussian processes")
 
-# Mean/eigen/median function distance
-lapply(c(100, 200, 300), function(n){
-  
-  res_SFM <- sapply(c(5, 9), function(obs_num){
+###############################################################################
+# 10) Smoothness diagnostics (Gaussian): roughness summary
+###############################################################################
+
+# Smoothness diagnostics
+smoothness <- NULL
+for(n in c(100, 200, 300)){
+  for(obs_num in c(5, 9)){
     load(paste0("Result/Result_", n ,"_", obs_num, "_FFM_", method, ".rda"))
-    time_grid <- Result[[1]]$dat_col$time_grid
-    ture_para_mu <- lapply(1:length(Result), function(h){
-      Result[[h]]$dat_col$mu
-    })
-    
-    ture_para_eigen <- lapply(1:length(Result), function(h){
-      Result[[h]]$dat_col$basis
-    })
-    
-    SFM <- apply(sapply(seq_along(Result), function(h) {
-      gdat <- t(Result[[h]]$generated_dat_new)
-      
-      mu_r <- sqrt(mean((rowMeans(gdat) - ture_para_mu[[h]]) ^ 2)) 
-      
-      eigen_r <- sapply(1:2, function(k){
-        eigen_com <- eigen(crossprod(t(gdat - rowMeans(gdat))))[[2]][,k]
-        eigen_com <- eigen_com / sqrt(mean(eigen_com ^ 2)) * sqrt(mean(ture_para_eigen[[h]][,k] ^ 2))
-        sqrt(mean((eigen_com * sign(sum(eigen_com * ture_para_eigen[[h]][,k])) - ture_para_eigen[[h]][,k]) ^ 2))
-      })
-      
-      # median_r <- sqrt(mean((apply(gdat, c(1), median) - ture_para_mu[[h]]) ^ 2))
-      
-      return(c(mu_r, eigen_r, NA))
-    }), 1, mean)
-    
-    return(SFM)
-  })
-  res_SFM <- c(res_SFM)
-  
-  res_Gau <- sapply(c(5, 9), function(obs_num){
-    load(paste0("Result/Result_", n ,"_", obs_num, "_FFM_", method, ".rda"))
-    time_grid <- Result[[1]]$dat_col$time_grid
-    ture_para_mu <- lapply(1:length(Result), function(h){
-      Result[[h]]$dat_col$mu
-    })
-    
-    ture_para_eigen <- lapply(1:length(Result), function(h){
-      Result[[h]]$dat_col$basis
+    SFM <- sapply(seq_along(Result), function(h) {
+      mean(sqrt(sapply(1:100, function(k) sobolev_roughness(Result[[h]]$generated_dat_new[k,], seq(0, 1, length.out = 50)))))
     })
     
     load(paste0("Result/Result_", n ,"_", obs_num, "_Gau_", method, ".rda"))
-    Gau <- apply(sapply(seq_along(Result), function(h) {
-      gdat <- t(Result[[h]]$generated_dat_new)
-      
-      mu_r <- sqrt(mean((rowMeans(gdat) - ture_para_mu[[h]]) ^ 2))
-      
-      eigen_r <- sapply(1:2, function(k){
-        eigen_com <- eigen(crossprod(t(gdat - rowMeans(gdat))))[[2]][,k]
-        eigen_com <- eigen_com / sqrt(mean(eigen_com ^ 2)) * sqrt(mean(ture_para_eigen[[h]][,k] ^ 2))
-        sqrt(mean((eigen_com * sign(sum(eigen_com * ture_para_eigen[[h]][,k])) - ture_para_eigen[[h]][,k]) ^ 2))
-      })
-      
-      return(c(mu_r, eigen_r, NA))
-    }), 1, mean)
-    
-    return(Gau)
-  })
-  res_Gau <- c(res_Gau)
-  
-  res_KL <- sapply(c(5, 9), function(obs_num){
-    load(paste0("Result/Result_", n ,"_", obs_num, "_FFM_", method, ".rda"))
-    time_grid <- Result[[1]]$dat_col$time_grid
-    ture_para_mu <- lapply(1:length(Result), function(h){
-      Result[[h]]$dat_col$mu
-    })
-    
-    ture_para_eigen <- lapply(1:length(Result), function(h){
-      Result[[h]]$dat_col$basis
+    Gau <- sapply(seq_along(Result), function(h) {
+      mean(sqrt(sapply(1:100, function(k) sobolev_roughness(Result[[h]]$generated_dat_new[k,], seq(0, 1, length.out = 50)))))
     })
     
     load(paste0("Result/Result_", n ,"_", obs_num, "_KL_", method, ".rda"))
-    KL <- apply(sapply(seq_along(Result), function(h) {
-      gdat <- t(Result[[h]]$generated_dat_new)
-      
-      mu_r <- sqrt(mean((rowMeans(gdat) - ture_para_mu[[h]]) ^ 2))
-      
-      eigen_r <- sapply(1:2, function(k){
-        eigen_com <- eigen(crossprod(t(gdat - rowMeans(gdat))))[[2]][,k]
-        eigen_com <- eigen_com / sqrt(mean(eigen_com ^ 2)) * sqrt(mean(ture_para_eigen[[h]][,k] ^ 2))
-        sqrt(mean((eigen_com * sign(sum(eigen_com * ture_para_eigen[[h]][,k])) - ture_para_eigen[[h]][,k]) ^ 2))
-      })
-      
-      return(c(mu_r, eigen_r, NA))
-    }), 1, mean)
-    
-    return(KL)
-  })
-  res_KL <- c(res_KL)
-  
-  res_FM <- sapply(c(5, 9), function(obs_num){
-    load(paste0("Result/Result_", n ,"_", obs_num, "_FFM_", method, ".rda"))
-    time_grid <- Result[[1]]$dat_col$time_grid
-    ture_para_mu <- lapply(1:length(Result), function(h){
-      Result[[h]]$dat_col$mu
-    })
-    
-    ture_para_eigen <- lapply(1:length(Result), function(h){
-      Result[[h]]$dat_col$basis
+    KL <- sapply(seq_along(Result), function(h) {
+      mean(sqrt(sapply(1:100, function(k) sobolev_roughness(Result[[h]]$generated_dat_new[k,], seq(0, 1, length.out = 50)))))
     })
     
     Result <- h5read(paste0("Result/Result_", n ,"_", obs_num, "_FM_", method, ".h5"), "all_matrices")
-    FM <- apply(sapply(1:100, function(h) {
-      gdat <- Result[,,h]
-      
-      mu_r <- sqrt(mean((rowMeans(gdat) - ture_para_mu[[h]]) ^ 2))
-      
-      eigen_r <- sapply(1:2, function(k){
-        eigen_com <- eigen(crossprod(t(gdat - rowMeans(gdat))))[[2]][,k]
-        eigen_com <- eigen_com / sqrt(mean(eigen_com ^ 2)) * sqrt(mean(ture_para_eigen[[h]][,k] ^ 2))
-        sqrt(mean((eigen_com * sign(sum(eigen_com * ture_para_eigen[[h]][,k])) - ture_para_eigen[[h]][,k]) ^ 2))
-      })
-      
-      return(c(mu_r, eigen_r, NA))
-    }), 1, mean)
-    
-    return(FM)
-  })
-  res_FM <- c(res_FM)
-  
-  res_DM <- sapply(c(5, 9), function(obs_num){
-    load(paste0("Result/Result_", n ,"_", obs_num, "_FFM_", method, ".rda"))
-    time_grid <- Result[[1]]$dat_col$time_grid
-    ture_para_mu <- lapply(1:length(Result), function(h){
-      Result[[h]]$dat_col$mu
-    })
-    
-    ture_para_eigen <- lapply(1:length(Result), function(h){
-      Result[[h]]$dat_col$basis
+    FM <- sapply(1:dim(Result)[3], function(h) {
+      mean(sqrt(sapply(1:100, function(k) sobolev_roughness(Result[,k,h], seq(0, 1, length.out = 50)))))
     })
     
     Result <- h5read(paste0("Result/Result_", n ,"_", obs_num, "_DM_", method, ".h5"), "all_matrices")
-    DM <- apply(sapply(1:100, function(h) {
-      gdat <- Result[,,h]
-      
-      mu_r <- sqrt(mean((rowMeans(gdat) - ture_para_mu[[h]]) ^ 2))
-      
-      eigen_r <- sapply(1:2, function(k){
-        eigen_com <- eigen(crossprod(t(gdat - rowMeans(gdat))))[[2]][,k]
-        eigen_com <- eigen_com / sqrt(mean(eigen_com ^ 2)) * sqrt(mean(ture_para_eigen[[h]][,k] ^ 2))
-        sqrt(mean((eigen_com * sign(sum(eigen_com * ture_para_eigen[[h]][,k])) - ture_para_eigen[[h]][,k]) ^ 2))
-      })
-      
-      return(c(mu_r, eigen_r, NA))
-    }), 1, mean)
-    
-    return(DM)
-  })
-  res_DM <- c(res_DM)
-  
-  res_base <- sapply(c(5, 9), function(obs_num){
-    load(paste0("Result/Result_", n ,"_", obs_num, "_FFM_", method, ".rda"))
-    time_grid <- Result[[1]]$dat_col$time_grid
-    ture_para_mu <- lapply(1:length(Result), function(h){
-      Result[[h]]$dat_col$mu
+    DSM <- sapply(1:dim(Result)[3], function(h) {
+      mean(sqrt(sapply(1:100, function(k) sobolev_roughness(Result[,k,h], seq(0, 1, length.out = 50)))))
     })
     
-    ture_para_eigen <- lapply(1:length(Result), function(h){
-      Result[[h]]$dat_col$basis
-    })
-    
-    load(paste0("Result/Result_", n ,"_", obs_num, "_KL_", method, ".rda"))
-    Base <- apply(sapply(1:100, function(h) {
-      
-      mu_r <- sqrt(mean((Result[[h]]$mu - ture_para_mu[[h]]) ^ 2))
-      
-      eigen_r <- sapply(1:2, function(k){
-        if(k <= ncol(Result[[h]]$phi)){
-          eigen_com <- Result[[h]]$phi[,k]
-          eigen_com <- eigen_com / sqrt(mean(eigen_com ^ 2))  * sqrt(mean(ture_para_eigen[[h]][,k] ^ 2))
-        }else{
-          eigen_com <- rep(NA, nrow(Result[[h]]$phi))
-        }
-        sqrt(mean((eigen_com * sign(sum(eigen_com * ture_para_eigen[[h]][,k])) - ture_para_eigen[[h]][,k]) ^ 2))
-      })
-      
-      return(c(mu_r, eigen_r, NA))
-    }), 1, mean, na.rm = T)
-    
-    return(Base)
-  })
-  res_base <- c(res_base)
-  
-  res <- rbind(res_DM, res_FM, res_Gau, res_KL, res_SFM, res_base)
-  rownames(res) <- c("DSM", "FM", "GP", "KL", "SFM", "Oracle")
-  xtable::xtable(res)
-})
+    smoothness <- rbind(smoothness, 
+                        data.frame(value = c(DSM, SFM, Gau, KL, FM),
+                                   Method = c(rep("DSM", 100), rep("SFM", 100), rep("GP", 100), rep("KL", 100), rep("FM", 100)),
+                                   n = rep(n, 500),
+                                   p = rep(paste0("{", obs_num - 3, ",...,", obs_num + 1, "}"), 500)))
+  }
+}
+
+smoothness$Method <- factor(smoothness$Method, levels = c("DSM", "FM", "GP", "KL", "SFM"))
+smoothness$p <- factor(smoothness$p,
+                       level = c(
+                         paste0("{", 5 - 3, ",...,", 5 + 1, "}"),
+                         paste0("{", 9 - 3, ",...,", 9 + 1, "}")
+                       )
+)
+
+p_smooth_gaussian <- ggplot(smoothness) +
+  stat_summary(
+    aes(x = Method, y = value, fill = Method),
+    fun = median,
+    geom = "col",
+    position = position_dodge(width = 0.7),
+    width = 0.7
+  )+
+  facet_wrap(p ~  n, nrow = 2) +
+  labs(x = "", y = "Roughness",
+       title = "(A) Gaussian processes",
+       colour = "", fill = "", linetype = "") +
+  theme_bw() +
+  scale_y_log10() +
+  theme(text=element_text(size=12),
+        panel.grid.minor = element_blank(),
+        legend.position = "none",
+        # axis.text.x=element_blank(),
+        panel.border = element_blank(),
+        plot.title = element_text(size = 15, hjust = 0.5)) +
+  scale_fill_manual(values = c("#2c7fb8", "#fdae61", "#31a354", "#756bb1", "#e34a33")) 
+p_smooth_gaussian
+
+###############################################################################
+# 11) Evaluation (non-Gaussian): Distributional distance (Wasserstein)
+###############################################################################
 
 ################################################################################
 method <- "non-Gaussian"
@@ -552,6 +477,10 @@ for(n in c(100, 200, 300)){
 }
 sfStop()
 
+###############################################################################
+# 12) Plot (non-Gaussian): distance boxplots with custom y-axis transform
+###############################################################################
+
 Dis_error$Method <- factor(Dis_error$Method, levels = c("DSM", "FM", "GP", "KL", "SFM"))
 Dis_error$p <- factor(Dis_error$p,
                       level = c(
@@ -560,15 +489,27 @@ Dis_error$p <- factor(Dis_error$p,
                       )
 )
 
+break_error <- c(2, 3, 4, 5, 10, 30, 100)
 p_21 <- ggplot(Dis_error) +
   geom_boxplot(aes(x = Method, y = value, fill = Method),
                position = "dodge", size = 0.3, outliers = F) +
-  facet_wrap(p ~  n, nrow = 2, scales = "free") +
+  facet_wrap(p ~  n, nrow = 2, scales = "free_y") +
   labs(x = "", y = "Wasserstein distance",
        title = "",
        colour = "", fill = "", linetype = "") +
   theme_bw() +
-  scale_y_log10() +
+  scale_y_continuous(breaks = break_error,
+                     trans = trans_new(
+                       name = "custom",
+                       transform = function(x) {
+                         # Map original values to new positions (piecewise linear interpolation)
+                         approx(x = break_error, y = c(0, 1, 2, 3, 4, 5, 6), xout = x, rule = 2)$y
+                       },
+                       inverse = function(x) {
+                         # Map back from positions to original values
+                         approx(x = c(0, 1, 2, 3, 4, 5, 6), y = break_error, xout = x, rule = 2)$y
+                       }
+                     )) +
   theme(text=element_text(size=12),
         panel.grid.minor = element_blank(),
         legend.position = "none",
@@ -582,11 +523,15 @@ p_21 <- ggplot(Dis_error) +
     p = factor(t(matrix(rep(unique(Dis_error$p), 2), ncol = 2)), levels = c(
       paste0("{", 5 - 3, ",...,", 5 + 1, "}"),
       paste0("{", 9 - 3, ",...,", 9 + 1, "}"))),
-    x.value = c(rep(c(0, 8), 1),
-                rep(c(0, 5), 1)
+    x.value = c(rep(c(0, 100), 1),
+                rep(c(0, 30), 1)
     )
   ))
 p_21
+
+###############################################################################
+# 13) Evaluation (non-Gaussian): computation time summaries
+###############################################################################
 
 # Time
 time_error <- NULL
@@ -659,6 +604,10 @@ p_22 <- ggplot(time_error) +
 
 p_22
 
+###############################################################################
+# 14) Combine non-Gaussian distance + time panels; then combine with Gaussian
+###############################################################################
+
 gridExtra::grid.arrange(p_21, p_22, ncol = 2, top = "(B) Gamma processes")
 p_23 <- gridExtra::grid.arrange(p_21, p_22, ncol = 2, top = "(B) Gamma processes")
 
@@ -666,172 +615,78 @@ p_tol <- gridExtra::grid.arrange(p_3, p_23)
 
 ggsave(paste0("Figure/", "Dis_error", ".pdf"), p_tol, width = 12, height = 9, dpi = 300)
 
-# Mean/eigen/median function distance
-lapply(c(100, 200, 300), function(n){
-  
-  ture <- lapply(c(5, 9), function(obs_num){
+###############################################################################
+# 15) Smoothness diagnostics (non-Gaussian): roughness summary + save
+###############################################################################
+
+# Smoothness diagnostics
+smoothness <- NULL
+for(n in c(100, 200, 300)){
+  for(obs_num in c(5, 9)){
     load(paste0("Result/Result_", n ,"_", obs_num, "_FFM_", method, ".rda"))
-    lapply(1:100, function(h){
-      mu <- Result[[h]]$dat_col$mu
-      cov <- Result[[h]]$dat_col$cov_mat
-      
-      gdat <- mvtnorm::rmvnorm(1000, mean = mu, sigma = cov)
-      gdat <- qgamma(sapply(1:1000, function(hh) pnorm(c(gdat[hh,]), mu, sqrt(diag(cov)))), 0.5, 1)
-      
-      ture_para_mu <- rowMeans(gdat)
-      
-      ture_para_eigen <- sapply(1:3, function(k){
-        eigen_com <- eigen(crossprod(t(gdat - ture_para_mu)))[[2]][,k]
-        eigen_com <- eigen_com / sqrt(mean(eigen_com ^ 2))
-        return(eigen_com)
-      })
-      
-      ture_median <- apply(gdat, c(1), median)
-      
-      return(list(ture_para_mu = ture_para_mu,
-                  ture_para_eigen = ture_para_eigen,
-                  ture_median = ture_median))
+    SFM <- sapply(seq_along(Result), function(h) {
+      mean(sqrt(sapply(1:100, function(k) sobolev_roughness(Result[[h]]$generated_dat_new[k,], seq(0, 1, length.out = 50)))))
     })
-  })
-  
-  res_SFM <- sapply(c(5, 9), function(obs_num){
-    load(paste0("Result/Result_", n ,"_", obs_num, "_FFM_", method, ".rda"))
     
-    SFM <- apply(sapply(seq_along(Result), function(h) {
-      gdat <- t(Result[[h]]$generated_dat_new)
-      
-      mu_r <- sqrt(mean((rowMeans(gdat) - ture[[(obs_num-1)/4]][[h]]$ture_para_mu) ^ 2))
-      
-      eigen_r <- sapply(1:2, function(k){
-        eigen_com <- eigen(crossprod(t(gdat - rowMeans(gdat))))[[2]][,k]
-        eigen_com <- eigen_com / sqrt(mean(eigen_com ^ 2))
-        sqrt(mean((eigen_com * sign(sum(eigen_com * ture[[(obs_num-1)/4]][[h]]$ture_para_eigen[,k])) - ture[[(obs_num-1)/4]][[h]]$ture_para_eigen[,k]) ^ 2))
-      })
-      
-      median_r <- sqrt(mean((apply(gdat, c(1), median) - ture[[(obs_num-1)/4]][[h]]$ture_median) ^ 2))
-      
-      return(c(mu_r, eigen_r, median_r))
-    }), 1, mean)
-    
-    return(SFM)
-  })
-  res_SFM <- c(res_SFM)
-  
-  res_Gau <- sapply(c(5, 9), function(obs_num){
     load(paste0("Result/Result_", n ,"_", obs_num, "_Gau_", method, ".rda"))
-    Gau <- apply(sapply(seq_along(Result), function(h) {
-      gdat <- t(Result[[h]]$generated_dat_new)
-      
-      mu_r <- sqrt(mean((rowMeans(gdat) - ture[[(obs_num-1)/4]][[h]]$ture_para_mu) ^ 2))
-      
-      eigen_r <- sapply(1:2, function(k){
-        eigen_com <- eigen(crossprod(t(gdat - rowMeans(gdat))))[[2]][,k]
-        eigen_com <- eigen_com / sqrt(mean(eigen_com ^ 2))
-        sqrt(mean((eigen_com * sign(sum(eigen_com * ture[[(obs_num-1)/4]][[h]]$ture_para_eigen[,k])) - ture[[(obs_num-1)/4]][[h]]$ture_para_eigen[,k]) ^ 2))
-      })
-      
-      median_r <- sqrt(mean((apply(gdat, c(1), median) - ture[[(obs_num-1)/4]][[h]]$ture_median) ^ 2))
-      
-      return(c(mu_r, eigen_r, median_r))
-    }), 1, mean)
+    Gau <- sapply(seq_along(Result), function(h) {
+      mean(sqrt(sapply(1:100, function(k) sobolev_roughness(Result[[h]]$generated_dat_new[k,], seq(0, 1, length.out = 50)))))
+    })
     
-    return(Gau)
-  })
-  res_Gau <- c(res_Gau)
-  
-  res_KL <- sapply(c(5, 9), function(obs_num){
     load(paste0("Result/Result_", n ,"_", obs_num, "_KL_", method, ".rda"))
-    KL <- apply(sapply(seq_along(Result), function(h) {
-      gdat <- t(Result[[h]]$generated_dat_new)
-      
-      mu_r <- sqrt(mean((rowMeans(gdat) - ture[[(obs_num-1)/4]][[h]]$ture_para_mu) ^ 2))
-      
-      eigen_r <- sapply(1:2, function(k){
-        eigen_com <- eigen(crossprod(t(gdat - rowMeans(gdat))))[[2]][,k]
-        eigen_com <- eigen_com / sqrt(mean(eigen_com ^ 2))
-        sqrt(mean((eigen_com * sign(sum(eigen_com * ture[[(obs_num-1)/4]][[h]]$ture_para_eigen[,k])) - ture[[(obs_num-1)/4]][[h]]$ture_para_eigen[,k]) ^ 2))
-      })
-      
-      median_r <- sqrt(mean((apply(gdat, c(1), median) - ture[[(obs_num-1)/4]][[h]]$ture_median) ^ 2))
-      
-      return(c(mu_r, eigen_r, median_r))
-    }), 1, mean)
+    KL <- sapply(seq_along(Result), function(h) {
+      mean(sqrt(sapply(1:100, function(k) sobolev_roughness(Result[[h]]$generated_dat_new[k,], seq(0, 1, length.out = 50)))))
+    })
     
-    return(KL)
-  })
-  res_KL <- c(res_KL)
-  
-  res_FM <- sapply(c(5, 9), function(obs_num){
     Result <- h5read(paste0("Result/Result_", n ,"_", obs_num, "_FM_", method, ".h5"), "all_matrices")
-    FM <- apply(sapply(1:100, function(h) {
-      gdat <- Result[,,h]
-      
-      mu_r <- sqrt(mean((rowMeans(gdat) - ture[[(obs_num-1)/4]][[h]]$ture_para_mu) ^ 2))
-      
-      eigen_r <- sapply(1:2, function(k){
-        eigen_com <- eigen(crossprod(t(gdat - rowMeans(gdat))))[[2]][,k]
-        eigen_com <- eigen_com / sqrt(mean(eigen_com ^ 2))
-        sqrt(mean((eigen_com * sign(sum(eigen_com * ture[[(obs_num-1)/4]][[h]]$ture_para_eigen[,k])) - ture[[(obs_num-1)/4]][[h]]$ture_para_eigen[,k]) ^ 2))
-      })
-      
-      median_r <- sqrt(mean((apply(gdat, c(1), median) - ture[[(obs_num-1)/4]][[h]]$ture_median) ^ 2))
-      
-      return(c(mu_r, eigen_r, median_r))
-    }), 1, mean)
+    FM <- sapply(1:dim(Result)[3], function(h) {
+      mean(sqrt(sapply(1:100, function(k) sobolev_roughness(Result[,k,h], seq(0, 1, length.out = 50)))))
+    })
     
-    return(FM)
-  })
-  res_FM <- c(res_FM)
-  
-  res_DM <- sapply(c(5, 9), function(obs_num){
     Result <- h5read(paste0("Result/Result_", n ,"_", obs_num, "_DM_", method, ".h5"), "all_matrices")
-    DM <- apply(sapply(1:100, function(h) {
-      gdat <- Result[,,h]
-      
-      mu_r <- sqrt(mean((rowMeans(gdat) - ture[[(obs_num-1)/4]][[h]]$ture_para_mu) ^ 2))
-      
-      eigen_r <- sapply(1:2, function(k){
-        eigen_com <- eigen(crossprod(t(gdat - rowMeans(gdat))))[[2]][,k]
-        eigen_com <- eigen_com / sqrt(mean(eigen_com ^ 2))
-        sqrt(mean((eigen_com * sign(sum(eigen_com * ture[[(obs_num-1)/4]][[h]]$ture_para_eigen[,k])) - ture[[(obs_num-1)/4]][[h]]$ture_para_eigen[,k]) ^ 2))
-      })
-      
-      median_r <- sqrt(mean((apply(gdat, c(1), median) - ture[[(obs_num-1)/4]][[h]]$ture_median) ^ 2))
-      
-      return(c(mu_r, eigen_r, median_r))
-    }), 1, mean)
+    DSM <- sapply(1:dim(Result)[3], function(h) {
+      mean(sqrt(sapply(1:100, function(k) sobolev_roughness(Result[,k,h], seq(0, 1, length.out = 50)))))
+    })
     
-    return(DM)
-  })
-  res_DM <- c(res_DM)
-  
-  res_base <- sapply(c(5, 9), function(obs_num){
-    
-    load(paste0("Result/Result_", n ,"_", obs_num, "_KL_", method, ".rda"))
-    Base <- apply(sapply(1:100, function(h) {
-      
-      mu_r <- sqrt(mean((Result[[h]]$mu - ture[[(obs_num-1)/4]][[h]]$ture_para_mu) ^ 2))
-      
-      eigen_r <- sapply(1:2, function(k){
-        if(k <= ncol(Result[[h]]$phi)){
-          eigen_com <- Result[[h]]$phi[,k]
-          eigen_com <- eigen_com / sqrt(mean(eigen_com ^ 2))  * sqrt(mean(ture[[(obs_num-1)/4]][[h]]$ture_para_eigen[,k] ^ 2))
-        }else{
-          eigen_com <- rep(NA, nrow(Result[[h]]$phi))
-        }
-        sqrt(mean((eigen_com * sign(sum(eigen_com * ture[[(obs_num-1)/4]][[h]]$ture_para_eigen[,k])) - ture[[(obs_num-1)/4]][[h]]$ture_para_eigen[,k]) ^ 2))
-      })
-      
-      # median_r <- sqrt(mean((apply(gdat, c(1), median) - ture_para_mu[[h]]) ^ 2))
-      
-      return(c(mu_r, eigen_r, NA))
-    }), 1, mean, na.rm = T)
-    
-    return(Base)
-  })
-  res_base <- c(res_base)
-  
-  res <- rbind(res_DM, res_FM, res_Gau, res_KL, res_SFM, res_base)
-  rownames(res) <- c("DSM", "FM", "GP", "KL", "SFM", "Oracle")
-  xtable::xtable(res)
-})
+    smoothness <- rbind(smoothness, 
+                        data.frame(value = c(DSM, SFM, Gau, KL, FM),
+                                   Method = c(rep("DSM", 100), rep("SFM", 100), rep("GP", 100), rep("KL", 100), rep("FM", 100)),
+                                   n = rep(n, 500),
+                                   p = rep(paste0("{", obs_num - 3, ",...,", obs_num + 1, "}"), 500)))
+  }
+}
+
+smoothness$Method <- factor(smoothness$Method, levels = c("DSM", "FM", "GP", "KL", "SFM"))
+smoothness$p <- factor(smoothness$p,
+                       level = c(
+                         paste0("{", 5 - 3, ",...,", 5 + 1, "}"),
+                         paste0("{", 9 - 3, ",...,", 9 + 1, "}")
+                       )
+)
+
+p_smooth_non_gaussian <- ggplot(smoothness) +
+  stat_summary(
+    aes(x = Method, y = value, fill = Method),
+    fun = median,
+    geom = "col",
+    position = position_dodge(width = 0.7),
+    width = 0.7
+  )+
+  facet_wrap(p ~  n, nrow = 2) +
+  labs(x = "", y = "Roughness",
+       title = "(B) Gamma processes",
+       colour = "", fill = "", linetype = "") +
+  theme_bw() +
+  scale_y_log10() +
+  theme(text=element_text(size=12),
+        panel.grid.minor = element_blank(),
+        legend.position = "none",
+        # axis.text.x=element_blank(),
+        panel.border = element_blank(),
+        plot.title = element_text(size = 15, hjust = 0.5)) +
+  scale_fill_manual(values = c("#2c7fb8", "#fdae61", "#31a354", "#756bb1", "#e34a33")) 
+p_smooth_non_gaussian
+
+p_smooth <- gridExtra::grid.arrange(p_smooth_gaussian, p_smooth_non_gaussian, nrow = 2)
+
+ggsave(paste0("Figure/", "smoothness_diagnostics", ".pdf"), p_smooth, width = 8, height = 7, dpi = 300)
