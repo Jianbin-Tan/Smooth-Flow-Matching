@@ -33,7 +33,7 @@ The scripts in this repository implement **Smooth Flow Matching (SFM)** for gene
 ### 2.2 Reproducibility
 
 - **Simulation studies**  
-  Run `Simulation.R` to reproduce the simulation figures and tables.
+  Run `Simulation.R`， `Function_DM.ipynb`, and `Function_FM.ipynb` to reproduce the simulation figures and tables.
 
 - **MIMIC-IV EHR analysis**  
-  Run `Data_analysis.R` to reproduce the empirical results based on the MIMIC-IV data.
+  Run `Data_analysis.R` and `FM&DSM_real_data.ipynb` to reproduce the empirical results based on the MIMIC-IV data.
