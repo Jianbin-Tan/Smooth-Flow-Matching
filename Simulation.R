@@ -516,8 +516,6 @@ p_21 <- ggplot(Dis_error) +
         # axis.text.x=element_blank(),
         panel.border = element_blank(),
         plot.title = element_text(size = 15, hjust = 0.5)) +
-  # scale_fill_manual(values = c("blue", "orange")) 
-  # scale_fill_manual(values = c("#2c7fb8", "#fdae61", "red", "#b30000")) +
   scale_fill_manual(values = c("#2c7fb8", "#fdae61", "#31a354", "#756bb1", "#e34a33")) +
   geom_blank(aes(y = x.value), data = data.frame(
     p = factor(t(matrix(rep(unique(Dis_error$p), 2), ncol = 2)), levels = c(
