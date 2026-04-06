@@ -1,6 +1,6 @@
 # Smooth Flow Matching (SFM)
 
-This repository contains fully reproducible code used in “Smooth Flow Matching” by Jianbin Tan and Anru Zhang. The preprint is available on arXiv: https://arxiv.org/abs/2508.13831.
+This repository contains fully reproducible code used in “Smooth Flow Matching for Synthesizing Functional Data” by Jianbin Tan and Anru Zhang. The preprint is available on arXiv: https://arxiv.org/abs/2508.13831.
 
 ---
 
